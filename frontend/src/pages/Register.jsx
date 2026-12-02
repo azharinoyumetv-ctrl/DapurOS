@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { checkoutReturn, checkoutAuthLink } from "@/auth/checkoutReturn";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { ArrowRight } from "lucide-react";
 import PasswordInput from "@/components/PasswordInput";
@@ -15,10 +15,12 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
   const nav = useNavigate();
   const next = checkoutReturn("dapuros");
-  const { register } = useAuth();
+  const { register, user, loading: sessionLoading } = useAuth();
   const linkedCode = affiliateCodeFromSearch(useLocation().search);
-  const loginLink = withAffiliateCode(checkoutAuthLink("dapuros", "login"), linkedCode);
   const referral = useAffiliateSignup("dapuros", linkedCode);
+  const loginLink = withAffiliateCode(checkoutAuthLink("dapuros", "login"), linkedCode);
+  if (sessionLoading) return <p role="status">Memuat sesi…</p>;
+  if (user && linkedCode && !loading) return <Navigate to={withAffiliateCode(user.current_module === "dapuros" && user.store_id ? "/dapuros/app/settings/billing" : "/dapuros/activate", linkedCode)} replace />;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -26,12 +28,13 @@ export default function Register() {
     setLoading(true);
     try {
       await referral.validate();
-      await register(email, password, storeName);
-      if (!await referral.save()) toast.warning("Trial aktif. Kode afiliasi dapat dimasukkan kembali saat memilih paket.");
+      const owner = await register(email, password, storeName);
+      if (!await referral.save(owner.id)) toast.warning("Trial aktif. Coba simpan rujukan kembali di Langganan & Tagihan atau masukkan kode saat memilih paket.");
       if (next) window.location.assign(next);
       else nav("/dapuros/app/dashboard");
     } catch (requestError) {
-      setError(requestError?.response?.data?.detail || requestError?.message || "Gagal mendaftar.");
+      const detail = requestError?.response?.data?.detail;
+      setError(typeof detail === "string" ? detail : requestError?.response ? "Periksa kembali email dan data pendaftaran Anda." : requestError?.message || "Gagal mendaftar.");
     } finally {
       setLoading(false);
     }

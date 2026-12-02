@@ -5,7 +5,7 @@ import { useState } from "react";
 import { checkoutReturn } from "@/auth/checkoutReturn";
 import { Utensils, ArrowRight, LogOut } from "lucide-react";
 import api from "@/api/client";
-import { AffiliateSignupField, affiliateCodeFromSearch, useAffiliateSignup } from "@/auth/affiliateSignup";
+import { AffiliateSignupField, affiliateCodeFromSearch, useAffiliateSignup, withAffiliateCode } from "@/auth/affiliateSignup";
 
 const MODULE = "dapuros";
 const BRAND = "#e8630a";
@@ -19,7 +19,7 @@ export default function Activate() {
   const { user } = useAuth();
   const linkedCode = affiliateCodeFromSearch(useLocation().search);
   const referral = useAffiliateSignup(MODULE, linkedCode);
-  if (user?.store_id && user.current_module === MODULE) return <Navigate to={HOME} replace />;
+  if (user?.store_id && user.current_module === MODULE && !storeCreated) return <Navigate to={linkedCode ? withAffiliateCode("/dapuros/app/settings/billing", linkedCode) : HOME} replace />;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -33,7 +33,7 @@ export default function Activate() {
     try {
       await referral.validate();
       await api.post("/auth/stores", { module: MODULE, store_name: name.trim() });
-      if (!await referral.save()) {
+      if (!await referral.save(user.id)) {
         setErr("Toko sudah dibuat. Kode afiliasi dapat dimasukkan kembali saat memilih paket.");
         setStoreCreated(true);
         setBusy(false);
@@ -41,7 +41,8 @@ export default function Activate() {
       }
       window.location.href = checkoutReturn(MODULE) || HOME;
     } catch (e2) {
-      setErr(e2?.response?.data?.detail || e2?.message || "Gagal membuat toko. Coba lagi.");
+      const detail = e2?.response?.data?.detail;
+      setErr(typeof detail === "string" ? detail : e2?.response ? "Periksa kembali nama toko Anda lalu coba lagi." : e2?.message || "Gagal membuat toko. Coba lagi.");
       setBusy(false);
     }
   };

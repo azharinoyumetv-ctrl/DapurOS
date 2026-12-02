@@ -4,12 +4,13 @@ import { useAuth } from "@/auth/AuthContext";
 import { subscriptionState } from "@/auth/subscriptionState";
 import { subscriptionPurchasesAllowed } from "@/auth/subscriptionPurchases";
 import AddonManagement from "./AddonManagement";
+import AffiliateReferral from "@/auth/AffiliateReferral";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/components/ui/alert-dialog";
 
 const date = value => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "";
 
 export default function SubscriptionSettings() {
-  const { refresh } = useAuth();
+  const { refresh, user } = useAuth();
   const [data, setData] = useState(null), [error, setError] = useState("");
   const [retry, setRetry] = useState(0), [busy, setBusy] = useState(false), [confirm, setConfirm] = useState(false);
   const saving = useRef(false);
@@ -50,6 +51,7 @@ export default function SubscriptionSettings() {
     {!known && <p role="alert" className="text-sm text-amber-900" data-testid="subscription-data-warning">Status paket belum diketahui karena informasi akun tidak sesuai. Hubungi dukungan untuk memeriksa paket Anda.</p>}
     <p className="text-sm leading-relaxed">Paket dibayar di muka untuk satu bulan atau satu tahun. Tidak ada perpanjangan atau pemotongan saldo otomatis.</p>
     {data.can_manage && subscriptionPurchasesAllowed() && <a href="/dapuros/pricing" className="btn-primary inline-flex" data-testid="view-pricing-matrix-link">{active && plan !== "trial" ? "Ubah atau upgrade paket" : "Pilih & beli paket"}</a>}
+    {data.can_manage && subscriptionPurchasesAllowed() && (!active || plan === "trial") && <AffiliateReferral ownerId={user?.id} />}
     {data.addons && <AddonManagement data={data.addons} canManage={data.can_manage} />}
     {stopping && <p role="status" className="text-sm" data-testid="subscription-stopped">Langganan akan berhenti pada {expiry}. Akses yang sudah dibayar tetap tersedia sampai tanggal tersebut. Data toko tetap tersimpan.</p>}
     {data.can_manage && active && sub?.order_id && <div className="border-t pt-4">

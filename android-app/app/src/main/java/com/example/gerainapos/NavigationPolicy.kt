@@ -14,13 +14,12 @@ object NavigationPolicy {
     const val COMPANION_LABEL = "Geraina POS"
     const val COMPANION_DOWNLOAD = "$ORIGIN/geraina/android"
 
-    private val affiliateLink = Regex("/dapuros/affiliate-signup/([A-Z0-9]{8,24})")
-
     fun affiliateRegistrationUrl(url: String?): String? {
         val uri = url?.let { runCatching { URI(it) }.getOrNull() } ?: return null
         if (uri.scheme != "https" || uri.host != "dagangos.com" || uri.port !in setOf(-1, 443) ||
             uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null) return null
-        val code = affiliateLink.matchEntire(uri.rawPath.orEmpty())?.groupValues?.get(1) ?: return null
+        val code = Regex("/dapuros/affiliate-signup/([A-Z0-9]{8,24})")
+            .matchEntire(uri.rawPath.orEmpty())?.groupValues?.get(1) ?: return null
         return "$ORIGIN/dapuros/register?affiliate=$code"
     }
 

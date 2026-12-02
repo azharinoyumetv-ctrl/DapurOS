@@ -1,29 +1,36 @@
 import { useEffect, useId, useState } from "react";
 import { sessionToken } from "@/auth/session";
 
-const affiliateCodePattern = /^[A-Z0-9]{8,24}$/;
-
+const codePattern = /^[A-Z0-9]{8,24}$/;
 export function affiliateCodeFromSearch(search) {
   const code = (new URLSearchParams(search).get("affiliate") || "").toUpperCase();
-  return affiliateCodePattern.test(code) ? code : "";
+  return codePattern.test(code) ? code : "";
+}
+export const withAffiliateCode = (path, code) => code ? `${path}${path.includes("?") ? "&" : "?"}affiliate=${encodeURIComponent(code)}` : path;
+const pendingKey = (product, owner) => `${product}_affiliate_retry_${owner}`;
+function pendingCode(product, owner) {
+  if (!owner) return "";
+  try {
+    const pending = JSON.parse(localStorage.getItem(pendingKey(product, owner)));
+    return pending?.expires > Date.now() && codePattern.test(pending.code) ? pending.code : "";
+  } catch { return ""; }
 }
 
-export function withAffiliateCode(path, code) {
-  return code ? `${path}${path.includes("?") ? "&" : "?"}affiliate=${encodeURIComponent(code)}` : path;
-}
-
-export function useAffiliateSignup(product, linkedCode = "") {
+export function useAffiliateSignup(product, linkedCode = "", ownerId = "") {
   const url = `/api/affiliate/signup?product=${encodeURIComponent(product)}`;
   const [offer, setOffer] = useState(null);
-  const [code, setCode] = useState(linkedCode);
+  const [code, setCode] = useState(linkedCode || pendingCode(product, ownerId));
+  const [savedCode, setSavedCode] = useState("");
+  const [error, setError] = useState("");
   const enteredCode = code.trim().toUpperCase();
+  useEffect(() => {
+    setCode(linkedCode || pendingCode(product, ownerId));
+    setSavedCode(""); setError("");
+  }, [product, linkedCode, ownerId]);
   useEffect(() => {
     const request = new AbortController();
     fetch(url, { signal: request.signal })
-      .then(response => {
-        if (!response.ok) throw new Error("Affiliate lookup failed");
-        return response.json();
-      })
+      .then(response => { if (!response.ok) throw new Error("Referral lookup failed"); return response.json(); })
       .then(setOffer)
       .catch(() => { if (!request.signal.aborted) setOffer({ available: false, unknown: true }); });
     return () => request.abort();
@@ -31,7 +38,7 @@ export function useAffiliateSignup(product, linkedCode = "") {
 
   const validate = async () => {
     if (!enteredCode) return;
-    if (!affiliateCodePattern.test(enteredCode)) throw new Error("Kode afiliasi harus berisi 8–24 huruf atau angka.");
+    if (!codePattern.test(enteredCode)) throw new Error("Kode afiliasi harus berisi 8–24 huruf atau angka.");
     const response = await fetch(url, {
       headers: { "X-Affiliate-Code": enteredCode },
       signal: AbortSignal.timeout(6000),
@@ -41,12 +48,16 @@ export function useAffiliateSignup(product, linkedCode = "") {
     if (result.code !== enteredCode) throw new Error("Kode afiliasi tidak ditemukan atau sudah tidak berlaku.");
   };
 
-  const save = async () => {
-    // A pending or failed lookup may hide a referral cookie. Do not claim it was saved.
-    // The caller keeps the trial and tells the owner how to enter the code at checkout.
-    if (!enteredCode && linkedCode) return true; // The customer removed the imported code.
+  const save = async (owner = ownerId) => {
+    setError("");
+    if (!enteredCode && linkedCode) return true;
     if (!enteredCode && (!offer || offer.unknown)) return false;
     if (!enteredCode && !offer.code) return true;
+    const candidate = enteredCode || offer?.code;
+    // Recovery is scoped to this owner and product. Only the shared API grants attribution.
+    try {
+      if (owner && codePattern.test(candidate)) localStorage.setItem(pendingKey(product, owner), JSON.stringify({code: candidate, expires: Date.now() + 30 * 86400000}));
+    } catch { /* Saving on the server still works when local storage is unavailable. */ }
     try {
       const token = sessionToken();
       if (!token) return false;
@@ -58,32 +69,38 @@ export function useAffiliateSignup(product, linkedCode = "") {
         },
         signal: AbortSignal.timeout(10000),
       });
-      if (!response.ok) return false;
       const result = await response.json();
-      return enteredCode || offer?.code ? result.code === (enteredCode || offer.code) : true;
+      if (!response.ok || !codePattern.test(result.code || "")) {
+        setError(result.error || "Kode belum tersimpan. Coba lagi atau masukkan kode saat memilih paket.");
+        return false;
+      }
+      // The first valid referral wins; the server may return the earlier saved code.
+      setSavedCode(result.code);
+      try { if (owner) localStorage.removeItem(pendingKey(product, owner)); } catch {}
+      return true;
     } catch {
+      setError("Kode belum tersimpan. Periksa koneksi lalu coba lagi.");
       return false;
     }
   };
 
-  return { offer, code, linkedCode, setCode, validate, save };
+  return { offer, code, linkedCode, savedCode, error, setCode, validate, save };
 }
 
 export function AffiliateSignupField({ referral, androidProduct }) {
   const id = useId();
-  if (!referral.offer?.available && !referral.linkedCode) return null;
-  if (referral.offer?.code && !referral.linkedCode) {
+  if (referral.savedCode) return <p role="status" className="text-sm">Rujukan DapurOS tersimpan: <strong>{referral.savedCode}</strong>. Kelayakan dan diskon diperiksa kembali saat pembayaran.</p>;
+  if (referral.offer?.code && !referral.code && !referral.linkedCode) {
     const code = referral.offer.code;
-    const canOpenApp = ["geraina", "dapuros"].includes(androidProduct) && /Android/i.test(navigator.userAgent)
-      && !window.GerainaNative && !/GerainaAndroid|DapurOSAndroid/i.test(navigator.userAgent) && affiliateCodePattern.test(code);
-    const fallback = encodeURIComponent(`https://dagangos.com/${androidProduct}/register`);
-    return <div className="space-y-2 text-sm">
-      <p role="status">Kode afiliasi <strong>{code}</strong> akan disimpan.</p>
-      {canOpenApp && <a className="btn-outline inline-flex" href={`intent://dagangos.com/${androidProduct}/affiliate-signup/${code}#Intent;scheme=https;package=com.dagangos.${androidProduct};S.browser_fallback_url=${fallback};end`}>Lanjutkan di aplikasi Android</a>}
+    const canOpenApp = androidProduct === "dapuros" && /Android/i.test(navigator.userAgent)
+      && !/DapurOSAndroid/i.test(navigator.userAgent) && codePattern.test(code);
+    const fallback = encodeURIComponent(withAffiliateCode("https://dagangos.com/dapuros/register", code));
+    return <div className="space-y-2 text-sm"><p role="status">Kode afiliasi <strong>{code}</strong> akan disimpan.</p>
+      {canOpenApp && <a className="btn-outline inline-flex" href={`intent://dagangos.com/dapuros/affiliate-signup/${code}#Intent;scheme=https;package=com.dagangos.dapuros;S.browser_fallback_url=${fallback};end`}>Lanjutkan di aplikasi Android</a>}
     </div>;
   }
   return (
-    <details className="text-sm" open={referral.linkedCode ? true : undefined}>
+    <details className="text-sm" open={referral.code || referral.linkedCode ? true : undefined}>
       <summary className="cursor-pointer font-semibold">Punya kode afiliasi?</summary>
       <div className="mt-2 space-y-1">
         <label className="block" htmlFor={id}>Kode afiliasi (opsional)</label>

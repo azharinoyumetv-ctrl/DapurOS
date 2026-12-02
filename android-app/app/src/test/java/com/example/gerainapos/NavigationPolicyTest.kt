@@ -5,18 +5,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NavigationPolicyTest {
-    @Test fun affiliateLinksOpenOnlyThisProductsRegistration() {
-        val path = "/dapuros/affiliate-signup/PROMOTE01"
+    @Test fun affiliateLinksAcceptOnlyTheExplicitDapurOSCodeRoute() {
         assertEquals("https://dagangos.com/dapuros/register?affiliate=PROMOTE01",
-            NavigationPolicy.affiliateRegistrationUrl("https://dagangos.com$path"))
-        for (url in listOf("http://dagangos.com$path", "https://dagangos.com.evil.test$path",
-            "https://dagangos.com:8443$path", "https://user@dagangos.com$path",
-            "https://dagangos.com$path?returnTo=https://other.test", "https://dagangos.com$path/extra",
-            "https://dagangos.com/geraina/affiliate-signup/PROMOTE01")) {
+            NavigationPolicy.affiliateRegistrationUrl("https://dagangos.com/dapuros/affiliate-signup/PROMOTE01"))
+        for (url in listOf(null, "http://dagangos.com/dapuros/affiliate-signup/PROMOTE01",
+            "https://evil.test/dapuros/affiliate-signup/PROMOTE01", "https://dagangos.com:444/dapuros/affiliate-signup/PROMOTE01",
+            "https://user@dagangos.com/dapuros/affiliate-signup/PROMOTE01", "https://dagangos.com/geraina/affiliate-signup/PROMOTE01",
+            "https://dagangos.com/dapuros/affiliate-signup/INVALID!", "https://dagangos.com/dapuros/affiliate-signup/%50ROMOTE01",
+            "https://dagangos.com/dapuros/affiliate-signup/PROMOTE01?next=https://evil.test", "https://dagangos.com/dapuros/affiliate-signup/PROMOTE01#x")) {
             assertEquals(url, null, NavigationPolicy.affiliateRegistrationUrl(url))
         }
     }
-
     @Test fun productionRoutesStayInside() {
         for (path in listOf("/dapuros/login", "/dapuros/register", "/dapuros/app/pos", "/dapuros/app/payments/qris")) {
             assertEquals(path, INTERNAL, NavigationPolicy.classify("https://dagangos.com$path"))
