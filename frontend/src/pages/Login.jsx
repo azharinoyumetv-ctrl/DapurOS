@@ -1,12 +1,12 @@
 import { safeAppReturn } from "@/auth/appReturn";
 import { useEffect, useState } from "react";
-import { affiliateCodeFromSearch, withAffiliateCode } from "@/auth/affiliateSignup";
 import { checkoutReturn, checkoutAuthLink } from "@/auth/checkoutReturn";
 import { Link, useNavigate, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
 import { ArrowRight } from "lucide-react";
 import PasswordInput from "@/components/PasswordInput";
 import { firstAllowedPath } from "@/auth/permissions";
+import { affiliateCodeFromSearch, withAffiliateCode } from "@/auth/affiliateSignup";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -15,15 +15,15 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const nav = useNavigate();
   const location = useLocation();
-  const linkedCode = affiliateCodeFromSearch(location.search);
-  const activate = withAffiliateCode("/dapuros/activate", linkedCode);
   const appNext = safeAppReturn(new URLSearchParams(location.search).get("returnTo"));
   const next = checkoutReturn("dapuros");
   const { user, login } = useAuth();
+  const linkedCode = affiliateCodeFromSearch(location.search);
+  const referralNext = withAffiliateCode(user?.current_module === "dapuros" && user?.store_id ? "/dapuros/app/settings/billing" : "/dapuros/activate", linkedCode);
 
   useEffect(() => { if (user && !user.must_change_password && next) window.location.replace(next); }, [user, next]);
   if (user && !user.must_change_password && next) return <p role="status">Melanjutkan ke pembayaran…</p>;
-  if (user) return <Navigate to={linkedCode && !user.store_id ? activate : appNext || firstAllowedPath(user.role)} replace />;
+  if (user) return <Navigate to={linkedCode ? referralNext : appNext || firstAllowedPath(user.role)} replace />;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -31,7 +31,7 @@ export default function Login() {
     setLoading(true);
     try {
       const signedIn = await login(email, password);
-      if (!next || signedIn.must_change_password) nav(linkedCode && !signedIn.store_id ? activate : appNext || firstAllowedPath(signedIn.role));
+      if (!next || signedIn.must_change_password) nav(linkedCode ? withAffiliateCode(signedIn.current_module === "dapuros" && signedIn.store_id ? "/dapuros/app/settings/billing" : "/dapuros/activate", linkedCode) : appNext || firstAllowedPath(signedIn.role));
     } catch (requestError) {
       setError(requestError?.response?.data?.detail || requestError.message || "Email atau kata sandi tidak valid.");
     } finally {
@@ -49,7 +49,7 @@ export default function Login() {
         </Link>
         <nav aria-label="Navigasi akun DapurOS">
           <Link to="/dapuros/pricing">Lihat harga</Link>
-          <Link to={checkoutAuthLink("dapuros", "register")}>Mulai gratis</Link>
+          <Link to={withAffiliateCode(checkoutAuthLink("dapuros", "register"), linkedCode)}>Mulai gratis</Link>
         </nav>
       </header>
 
@@ -93,7 +93,7 @@ export default function Login() {
               {loading ? "Memproses…" : next ? "Masuk & Lanjut Bayar" : "Masuk"} {!loading && <ArrowRight size={17} />}
             </button>
 
-            <p className="auth-switch">Belum punya toko? <Link to={checkoutAuthLink("dapuros", "register")} data-testid="login-to-register-link">Daftar gratis</Link></p>
+            <p className="auth-switch">Belum punya toko? <Link to={withAffiliateCode(checkoutAuthLink("dapuros", "register"), linkedCode)} data-testid="login-to-register-link">Daftar gratis</Link></p>
           </form>
         </section>
       </main>

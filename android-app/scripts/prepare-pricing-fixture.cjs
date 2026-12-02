@@ -1,6 +1,6 @@
 // The real portal renderer and assets are included only in the instrumentation APK.
 const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('node:url');
-const portal=path.resolve(__dirname,'../../..'),out=path.resolve(__dirname,'../app/build/generated/pricing-test-assets/public');
+const portal=path.resolve(process.env.DAGANGOS_PORTAL_SOURCE||path.resolve(__dirname,'../../..')),out=path.resolve(__dirname,'../app/build/generated/pricing-test-assets/public');
 (async()=>{
  const worker=(await import(pathToFileURL(path.join(portal,'src/index.js')).href)).default;
  const response=await worker.fetch(new Request('https://dagangos.com/dapuros/pricing'),{ASSETS:{fetch:async request=>{
